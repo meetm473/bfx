@@ -1,0 +1,147 @@
+name: release
+
+# Cut a release on every conventional commit pushed to main.
+# Version scheme: v<year>.<month>.<patch> — year and zero-padded month
+# come from the head commit's date (UTC). <patch> is one more than the
+# highest existing patch for that month, so the first release of a
+# month is .0 (e.g. v2026.12.0). Existing tags are the source of
+# truth for numbering; there is no version file to bump. The version
+# is carried by the tag, the release, and the asset filenames only —
+# the Go source carries no version.
+on:
+  push:
+    branches: [main]
+
+# Serialize releases so two runs cannot compute the same version
+# from the same tag list.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  conventional-commit:
+    name: check conventional commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      match: ${{ steps.check.outputs.match }}
+    steps:
+      - name: Check head commit message
+        id: check
+        env:
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          subject=$(printf '%s' "$MESSAGE" | head -n 1)
+          if printf '%s' "$subject" | grep -Eq '^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([^()]+\))?!?: [^[:space:]]'; then
+            echo "match=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Head commit is not a conventional commit ($subject); skipping release."
+            echo "match=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  release:
+    name: bump version and release binaries
+    needs: conventional-commit
+    if: needs.conventional-commit.outputs.match == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install web dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: Build web UI
+        working-directory: web
+        run: npm run build
+
+      - name: Embed web UI
+        run: |
+          rm -rf internal/web/dist
+          mkdir -p internal/web/dist
+          cp -r web/dist/. internal/web/dist/
+
+      - name: Run Go tests
+        run: go test ./...
+
+      - name: Run web tests
+        working-directory: web
+        run: npm run test
+
+      - name: Compute next version
+        id: version
+        run: |
+          commit_ts=$(git log -1 --format=%ct)
+          year=$(date -u -d "@${commit_ts}" +%Y)
+          month=$(date -u -d "@${commit_ts}" +%m)
+          prefix="v${year}.${month}."
+          max=-1
+          for tag in $(git tag --list "${prefix}*"); do
+            n=${tag#"$prefix"}
+            case "$n" in
+              ''|*[!0-9]*) continue ;;
+            esac
+            if [ "$((10#$n))" -gt "$max" ]; then
+              max=$((10#$n))
+            fi
+          done
+          version="${year}.${month}.$((max + 1))"
+          tag="v${version}"
+          if git rev-parse -q --verify "refs/tags/${tag}" >/dev/null; then
+            echo "::error::tag ${tag} already exists"
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "Next release: ${tag}"
+
+      - name: Build binaries
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p dist
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
+            os=${target%/*}
+            arch=${target#*/}
+            ext=""
+            if [ "$os" = "windows" ]; then
+              ext=".exe"
+            fi
+            asset="bfx_${VERSION}_${os}_${arch}${ext}"
+            echo "Building ${asset}"
+            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath \
+              -ldflags "-s -w" \
+              -o "dist/${asset}" .
+          done
+          cd dist && sha256sum bfx_* > sha256sums.txt
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          gh release create "$TAG" dist/* \
+            --title "$TAG" \
+            --target "$GITHUB_SHA" \
+            --generate-notes
