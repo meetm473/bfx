@@ -16,8 +16,6 @@ import (
 	"go.uber.org/zap"
 )
 
-const version = "dev"
-
 type apiHandler struct {
 	cfg   *internal.BfxConfig
 	store *store.Store
@@ -36,7 +34,6 @@ func (h *apiHandler) infoHandler(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"version":          version,
 		"advertise_url":    fmt.Sprintf("http://%s:%d/upload", host, h.cfg.ServerPort),
 		"root":             h.cfg.Root,
 		"max_upload_bytes": h.cfg.MaxUploadBytes,
