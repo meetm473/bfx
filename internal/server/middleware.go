@@ -3,6 +3,7 @@ package server
 import (
 	"bfx/internal/logger"
 	"net/http"
+	"slices"
 	"time"
 
 	"go.uber.org/zap"
@@ -20,10 +21,10 @@ func (sr *statusRecorder) WriteHeader(code int) {
 
 type middlewareHandler func(http.Handler) http.Handler
 
-func makeMiddlewareChain(handlers ...middlewareHandler) func(http.Handler) http.Handler {
+func makeMiddlewareChain(handlers ...middlewareHandler) middlewareHandler {
 	return func(final http.Handler) http.Handler {
-		for i := len(handlers) - 1; i >= 0; i-- {
-			final = handlers[i](final)
+		for _, handler := range slices.Backward(handlers) {
+			final = handler(final)
 		}
 		return final
 	}

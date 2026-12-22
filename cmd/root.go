@@ -2,13 +2,14 @@ package cmd
 
 import (
 	"bfx/internal/config"
+	"bfx/internal/server"
 	"fmt"
 
 	"github.com/spf13/cobra"
 	"go.uber.org/zap"
 )
 
-func NewRootCmd(logger *zap.Logger, httpServerRun func(*config.BfxConfig) error) *cobra.Command {
+func NewRootCmd(logger *zap.Logger) *cobra.Command {
 	rootCmd := &cobra.Command{
 		Use:   "bfx [--serverPort S]",
 		Short: "bfx: Browser File Exchange",
@@ -21,7 +22,7 @@ func NewRootCmd(logger *zap.Logger, httpServerRun func(*config.BfxConfig) error)
 				return fmt.Errorf("Could not build config, %w", err)
 			}
 
-			return httpServerRun(cfg)
+			return server.RunHttpServer(cfg, cmd.Context())
 		},
 	}
 

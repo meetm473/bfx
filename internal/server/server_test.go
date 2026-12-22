@@ -1,13 +1,18 @@
 package server
 
 import (
+	"bfx/internal/config"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 )
 
 func TestHealthz(t *testing.T) {
-	handler := routeRequests()
+	cfg := &config.BfxConfig{
+		ServerPort: config.DefaultServerPort,
+	}
+
+	handler := routeRequests(cfg)
 
 	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
 	rec := httptest.NewRecorder()

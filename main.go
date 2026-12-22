@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"bfx/cmd"
-	"bfx/internal/config"
 
 	"go.uber.org/zap"
 )
@@ -16,12 +18,13 @@ func main() {
 	}
 	defer logger.Sync()
 
-	rootCmd := cmd.NewRootCmd(logger, func(cfg *config.BfxConfig) error {
-		return nil
-	})
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
 
-	if err := rootCmd.Execute(); err != nil {
-		logger.Error("root command execute error: ", zap.Error(err))
+	rootCmd := cmd.NewRootCmd(logger)
+
+	if err := rootCmd.ExecuteContext(ctx); err != nil {
+		logger.Error("root command error: ", zap.Error(err))
 		os.Exit(1)
 	}
 }
