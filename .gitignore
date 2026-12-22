@@ -239,3 +239,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# BFX
+/build/
+web/node_modules/
+web/dist/
+internal/web/dist/
+!web/src/lib/
+!web/src/lib/**
