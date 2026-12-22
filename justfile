@@ -8,7 +8,7 @@ ui-dist: web
 
 build: ui-dist
 	mkdir -p build
-	go build -trimpath -o build/bfx ./cmd/bfx
+	go build -trimpath -o build/bfx .
 
 run: build
 	BFX_ROOT=./incoming ./build/bfx
