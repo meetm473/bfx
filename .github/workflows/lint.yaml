@@ -41,5 +41,5 @@ jobs:
       - name: Run golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
-          version: latest
+          version: 2.16.0
           args: --config=${{ github.workspace }}/.github/.golangci.yaml
