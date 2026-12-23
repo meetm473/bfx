@@ -38,9 +38,9 @@ func (b *BfxConfig) GetLogger() (l *zap.Logger) {
 }
 
 // Utility method to inject external logger into the response context
-func (cfg BfxConfig) AddLogger(next http.Handler) http.Handler {
+func (b BfxConfig) AddLogger(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ctx := context.WithValue(r.Context(), logger.LoggerCtxKey{}, cfg.logger)
+		ctx := context.WithValue(r.Context(), logger.CtxKey{}, b.logger)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

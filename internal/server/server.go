@@ -33,7 +33,7 @@ func NewServer(cfg *config.BfxConfig) *http.Server {
 	}
 }
 
-func RunHttpServer(cfg *config.BfxConfig, ctx context.Context) error {
+func RunServer(ctx context.Context, cfg *config.BfxConfig) error {
 	srv := NewServer(cfg)
 
 	errCh := make(chan error, 1)

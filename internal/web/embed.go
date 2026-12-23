@@ -8,7 +8,7 @@ import (
 //go:embed dist/*
 var assets embed.FS
 
-func WebDistFS() fs.FS {
+func DistFS() fs.FS {
 	webDist, err := fs.Sub(assets, "dist")
 	if err != nil {
 		panic(err)

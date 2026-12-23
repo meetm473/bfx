@@ -3,7 +3,6 @@ package main
 import (
 	"bfx/cmd"
 	"context"
-	"os"
 	"os/signal"
 	"syscall"
 
@@ -15,7 +14,7 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	defer logger.Sync()
+	defer logger.Sync() //nolint:errcheck // best way to close logger
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -24,6 +23,5 @@ func main() {
 
 	if err := rootCmd.ExecuteContext(ctx); err != nil {
 		logger.Error("root command error: ", zap.Error(err))
-		os.Exit(1)
 	}
 }
