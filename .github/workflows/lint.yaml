@@ -1,22 +1,24 @@
-name: Go Lint
+name: lint
 
 on:
+  pull_request:
+    branches: [main]
+    paths:
+    - '**.go'
+    - 'go.mod'
+    - 'go.sum'
+    - '.github/.golangci.yaml'
+  merge_group:
   push:
     branches: [main]
-      paths:
-      - '**.go'
-      - '**/go.mod'
-      - '**/go.sum'
-      - '.github/.golangci.yaml'
-  pull_request:
     paths:
-      - '**.go'
-      - '**/go.mod'
-      - '**/go.sum'
-      - '.github/.golangci.yaml'
+    - '**.go'
+    - 'go.mod'
+    - 'go.sum'
+    - '.github/.golangci.yaml'
 
 concurrency:
-  group: lint-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
