@@ -8,7 +8,7 @@ on:
     - '**.go'
     - 'go.mod'
     - 'go.sum'
-    - '.github/.golangci.yaml'
+    - '.github/**'
   merge_group:
   push:
     branches: [main]
@@ -16,7 +16,7 @@ on:
     - '**.go'
     - 'go.mod'
     - 'go.sum'
-    - '.github/.golangci.yaml'
+    - '.github/**'
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
