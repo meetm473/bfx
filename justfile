@@ -1,17 +1,20 @@
 web:
 	cd web && npm ci && npm run build
 
+lint:
+	golangci-lint --config ./.github/.golangci.yaml run --fix ./...
+
 ui-dist: web
 	rm -rf internal/web/dist
 	mkdir -p internal/web/dist
 	cp -r web/dist/. internal/web/dist/
 
-build: ui-dist
+build: ui-dist lint
 	mkdir -p build
 	go build -trimpath -o build/bfx .
 
 run: build
-	BFX_ROOT=./incoming ./build/bfx
+	./build/bfx
 
 dev:
 	cd web && npm run dev
