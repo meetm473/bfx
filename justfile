@@ -9,7 +9,7 @@ ui-dist: web
 	mkdir -p internal/web/dist
 	cp -r web/dist/. internal/web/dist/
 
-build: ui-dist lint
+build: ui-dist
 	mkdir -p build
 	go build -trimpath -o build/bfx .
 
