@@ -3,13 +3,13 @@ name: Go Lint
 on:
   push:
     branches: [main]
-     paths:
+      paths:
       - '**.go'
       - '**/go.mod'
       - '**/go.sum'
       - '.github/.golangci.yaml'
   pull_request:
-     paths:
+    paths:
       - '**.go'
       - '**/go.mod'
       - '**/go.sum'
