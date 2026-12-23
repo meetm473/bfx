@@ -1,0 +1,38 @@
+name: Go Lint
+
+on:
+  push:
+    branches: [main]
+     paths:
+      - '**.go'
+      - '**/go.mod'
+      - '**/go.sum'
+      - '.github/.golangci.yaml'
+  pull_request:
+     paths:
+      - '**.go'
+      - '**/go.mod'
+      - '**/go.sum'
+      - '.github/.golangci.yaml'
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: golangci-lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.16.0
+          args: --config=.github/.golangci.yaml
