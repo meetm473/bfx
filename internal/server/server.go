@@ -1,14 +1,13 @@
 package server
 
 import (
+	"bfx/internal/config"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
 	"time"
-
-	"bfx/internal/config"
 
 	"go.uber.org/zap"
 )
@@ -61,5 +60,4 @@ func RunHttpServer(cfg *config.BfxConfig, ctx context.Context) error {
 	}
 	cfg.GetLogger().Info("Server stopped cleanly")
 	return nil
-
 }

@@ -15,7 +15,6 @@ func NewRootCmd(logger *zap.Logger) *cobra.Command {
 		Short: "bfx: Browser File Exchange",
 		Long:  "bfx allows you to seamlessly transfer your files between you laptop and phone via browser over LAN",
 		RunE: func(cmd *cobra.Command, args []string) error {
-
 			// build the bfxConfig and then execute the http server
 			cfg, err := buildConfigFrom(cmd, logger)
 			if err != nil {
@@ -26,7 +25,8 @@ func NewRootCmd(logger *zap.Logger) *cobra.Command {
 		},
 	}
 
-	rootCmd.Flags().Uint16P("serverPort", "P", config.DefaultServerPort, "server port to listen on > 1023, < 65536")
+	rootCmd.Flags().
+		Uint16P("serverPort", "P", config.DefaultServerPort, "server port to listen on > 1023, < 65536")
 
 	return rootCmd
 }

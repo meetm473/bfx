@@ -1,12 +1,11 @@
 package main
 
 import (
+	"bfx/cmd"
 	"context"
 	"os"
 	"os/signal"
 	"syscall"
-
-	"bfx/cmd"
 
 	"go.uber.org/zap"
 )
