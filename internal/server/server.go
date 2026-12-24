@@ -12,16 +12,6 @@ import (
 	"go.uber.org/zap"
 )
 
-func routeRequests(b *internal.BfxConfig) http.Handler {
-	mux := http.NewServeMux()
-
-	loggingChain := makeMiddlewareChain(b.AddLogger, loggingHandler)
-
-	mux.Handle("GET /healthz", loggingChain(http.HandlerFunc(healthzHandler)))
-
-	return mux
-}
-
 func NewServer(b *internal.BfxConfig) *http.Server {
 	return &http.Server{
 		Addr:              ":" + strconv.Itoa(int(b.ServerPort)),

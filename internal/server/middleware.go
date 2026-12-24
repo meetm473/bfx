@@ -2,8 +2,11 @@ package server
 
 import (
 	"bfx/internal"
+	"bfx/internal/web"
+	"io"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"go.uber.org/zap"
@@ -17,6 +20,13 @@ type statusRecorder struct {
 func (sr *statusRecorder) WriteHeader(code int) {
 	sr.statusCode = code
 	sr.ResponseWriter.WriteHeader(code)
+}
+
+func routeRequests(b *internal.BfxConfig) http.Handler {
+	mux := http.NewServeMux()
+	loggingChain := makeMiddlewareChain(b.AddLogger, loggingHandler)
+	mux.Handle("/", loggingChain(http.HandlerFunc(routingHandler)))
+	return mux
 }
 
 type middlewareHandler func(http.Handler) http.Handler
@@ -51,6 +61,15 @@ func loggingHandler(next http.Handler) http.Handler {
 	})
 }
 
+func routingHandler(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/healthz" {
+		healthzHandler(w, r)
+		return
+	}
+
+	fallbackHandler(w, r)
+}
+
 func healthzHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -62,46 +81,35 @@ func healthzHandler(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte("OK")) //nolint:errcheck // final write for healthy
 }
 
-// Handler serves the embedded UI.
-// Unknown GET paths use index.html so client-side routes work.
-// func Handler() http.Handler {
-// 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-// 		if r.Method != http.MethodGet {
-// 			http.NotFound(w, r)
-// 			return
-// 		}
-// 		path := strings.TrimPrefix(r.URL.Path, "/")
-// 		if path == "" {
-// 			path = "index.html"
-// 		}
-// 		if info, err := fs.Stat(files, path); err == nil && !info.IsDir() {
-// 			serveEmbedded(w, r, files, path)
-// 			return
-// 		}
-// 		if _, err := fs.Stat(files, "index.html"); err != nil {
-// 			http.Error(w, "UI not built. Run just build.", http.StatusNotFound)
-// 			return
-// 		}
-// 		serveEmbedded(w, r, files, "index.html")
-// 	})
-// }
+func fallbackHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.NotFound(w, r)
+		return
+	}
 
-// func serveEmbedded(w http.ResponseWriter, r *http.Request, files fs.FS, name string) {
-// 	f, err := files.Open(name)
-// 	if err != nil {
-// 		http.NotFound(w, r)
-// 		return
-// 	}
-// 	defer f.Close()
-// 	info, err := f.Stat()
-// 	if err != nil || info.IsDir() {
-// 		http.NotFound(w, r)
-// 		return
-// 	}
-// 	rs, ok := f.(io.ReadSeekCloser)
-// 	if !ok {
-// 		http.NotFound(w, r)
-// 		return
-// 	}
-// 	http.ServeContent(w, r, info.Name(), info.ModTime(), rs)
-// }
+	path := strings.TrimPrefix(r.URL.Path, "/")
+	if path == "" {
+		path = "index.html"
+	}
+
+	f, err := web.DistFS().Open(path)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+
+	info, err := f.Stat()
+	if err != nil || info.IsDir() {
+		http.NotFound(w, r)
+		return
+	}
+
+	rs, ok := f.(io.ReadSeekCloser)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+
+	http.ServeContent(w, r, info.Name(), info.ModTime(), rs)
+}
