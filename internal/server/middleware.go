@@ -1,7 +1,7 @@
 package server
 
 import (
-	"bfx/internal/logger"
+	"bfx/internal"
 	"net/http"
 	"slices"
 	"time"
@@ -42,7 +42,7 @@ func loggingHandler(next http.Handler) http.Handler {
 		next.ServeHTTP(recorder, r)
 
 		duration := time.Since(start)
-		logger.FromContext(r.Context()).Info("http request",
+		internal.FromContext(r.Context()).Info("http",
 			zap.String("method", r.Method),
 			zap.String("url", r.URL.Path),
 			zap.Int("status", recorder.statusCode),

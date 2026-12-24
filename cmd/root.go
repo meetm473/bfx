@@ -1,7 +1,7 @@
 package cmd
 
 import (
-	"bfx/internal/config"
+	internal "bfx/internal"
 	"bfx/internal/server"
 	"fmt"
 
@@ -9,14 +9,14 @@ import (
 	"go.uber.org/zap"
 )
 
-func NewRootCmd(logger *zap.Logger) *cobra.Command {
+func NewRootCmd(l *zap.Logger) *cobra.Command {
 	rootCmd := &cobra.Command{
 		Use:   "bfx [--serverPort S]",
 		Short: "bfx: Browser File Exchange",
 		Long:  "bfx allows you to seamlessly transfer your files between you laptop and phone via browser over LAN",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			// build the bfxConfig and then execute the http server
-			cfg, err := buildConfigFrom(cmd, logger)
+			cfg, err := buildConfigFrom(cmd, l)
 			if err != nil {
 				return fmt.Errorf("could not build config, %w", err)
 			}
@@ -26,18 +26,18 @@ func NewRootCmd(logger *zap.Logger) *cobra.Command {
 	}
 
 	rootCmd.Flags().
-		Uint16P("serverPort", "P", config.DefaultServerPort, "server port to listen on > 1023, < 65536")
+		Uint16P("serverPort", "P", internal.DefaultServerPort, "server port to listen on > 1023, < 65536")
 
 	return rootCmd
 }
 
-func buildConfigFrom(cmd *cobra.Command, logger *zap.Logger) (*config.BfxConfig, error) {
+func buildConfigFrom(cmd *cobra.Command, l *zap.Logger) (*internal.BfxConfig, error) {
 	port, err := cmd.Flags().GetUint16("serverPort")
 	if err != nil {
 		return nil, err
 	}
 
-	cfg := &config.BfxConfig{
+	cfg := &internal.BfxConfig{
 		ServerPort: port,
 	}
 
@@ -45,7 +45,7 @@ func buildConfigFrom(cmd *cobra.Command, logger *zap.Logger) (*config.BfxConfig,
 		return nil, err
 	}
 
-	cfg.SetLogger(logger)
+	cfg.SetLogger(l)
 
 	return cfg, nil
 }

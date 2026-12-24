@@ -1,7 +1,6 @@
-package config
+package internal
 
 import (
-	"bfx/internal/logger"
 	"context"
 	"fmt"
 	"net/http"
@@ -18,7 +17,7 @@ type BfxConfig struct {
 	logger     *zap.Logger
 }
 
-func (b BfxConfig) Validate() error {
+func (b *BfxConfig) Validate() error {
 	if b.ServerPort < 1023 {
 		return fmt.Errorf("serverPort is out of valid range")
 	}
@@ -38,9 +37,9 @@ func (b *BfxConfig) GetLogger() (l *zap.Logger) {
 }
 
 // Utility method to inject external logger into the response context
-func (b BfxConfig) AddLogger(next http.Handler) http.Handler {
+func (b *BfxConfig) AddLogger(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ctx := context.WithValue(r.Context(), logger.CtxKey{}, b.logger)
+		ctx := context.WithValue(r.Context(), CtxKey{}, b.logger)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

@@ -1,7 +1,7 @@
 package server
 
 import (
-	"bfx/internal/config"
+	"bfx/internal"
 	"context"
 	"errors"
 	"fmt"
@@ -12,20 +12,20 @@ import (
 	"go.uber.org/zap"
 )
 
-func routeRequests(cfg *config.BfxConfig) http.Handler {
+func routeRequests(b *internal.BfxConfig) http.Handler {
 	mux := http.NewServeMux()
 
-	loggingChain := makeMiddlewareChain(cfg.AddLogger, loggingHandler)
+	loggingChain := makeMiddlewareChain(b.AddLogger, loggingHandler)
 
 	mux.Handle("GET /healthz", loggingChain(http.HandlerFunc(healthzHandler)))
 
 	return mux
 }
 
-func NewServer(cfg *config.BfxConfig) *http.Server {
+func NewServer(b *internal.BfxConfig) *http.Server {
 	return &http.Server{
-		Addr:              ":" + strconv.Itoa(int(cfg.ServerPort)),
-		Handler:           routeRequests(cfg),
+		Addr:              ":" + strconv.Itoa(int(b.ServerPort)),
+		Handler:           routeRequests(b),
 		ReadHeaderTimeout: 200 * time.Millisecond,
 		ReadTimeout:       1 * time.Second,
 		WriteTimeout:      1 * time.Second,
@@ -33,13 +33,13 @@ func NewServer(cfg *config.BfxConfig) *http.Server {
 	}
 }
 
-func RunServer(ctx context.Context, cfg *config.BfxConfig) error {
-	srv := NewServer(cfg)
+func RunServer(ctx context.Context, b *internal.BfxConfig) error {
+	srv := NewServer(b)
 
 	errCh := make(chan error, 1)
 
 	go func() {
-		cfg.GetLogger().Info("starting server", zap.Int("serverPort", int(cfg.ServerPort)))
+		b.GetLogger().Info("starting server", zap.Int("serverPort", int(b.ServerPort)))
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 		}
@@ -49,7 +49,7 @@ func RunServer(ctx context.Context, cfg *config.BfxConfig) error {
 	case err := <-errCh:
 		return fmt.Errorf("server failed %w", err)
 	case <-ctx.Done():
-		cfg.GetLogger().Info("Shutdown signal received; draining connections")
+		b.GetLogger().Info("Shutdown signal received; draining connections")
 	}
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -58,6 +58,6 @@ func RunServer(ctx context.Context, cfg *config.BfxConfig) error {
 		srv.Close()
 		return fmt.Errorf("graceful shutdown failed: %w", err)
 	}
-	cfg.GetLogger().Info("Server stopped cleanly")
+	b.GetLogger().Info("Server stopped cleanly")
 	return nil
 }

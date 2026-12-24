@@ -1,15 +1,15 @@
 package server
 
 import (
-	"bfx/internal/config"
+	"bfx/internal"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 )
 
 func TestHealthz(t *testing.T) {
-	cfg := &config.BfxConfig{
-		ServerPort: config.DefaultServerPort,
+	cfg := &internal.BfxConfig{
+		ServerPort: internal.DefaultServerPort,
 	}
 
 	handler := routeRequests(cfg)
