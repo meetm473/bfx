@@ -2,11 +2,9 @@ package server
 
 import (
 	"bfx/internal"
-	"bfx/internal/web"
-	"io"
+	"bfx/internal/store"
 	"net/http"
 	"slices"
-	"strings"
 	"time"
 
 	"go.uber.org/zap"
@@ -22,10 +20,15 @@ func (sr *statusRecorder) WriteHeader(code int) {
 	sr.ResponseWriter.WriteHeader(code)
 }
 
-func routeRequests(b *internal.BfxConfig) http.Handler {
+func routeRequests(b *internal.BfxConfig, st *store.Store) http.Handler {
 	mux := http.NewServeMux()
 	loggingChain := makeMiddlewareChain(b.AddLogger, loggingHandler)
-	mux.Handle("/", loggingChain(http.HandlerFunc(routingHandler)))
+	api := &apiHandler{cfg: b, store: st}
+	mux.Handle("/healthz", loggingChain(http.HandlerFunc(healthzHandler)))
+	mux.Handle("GET /api/info", loggingChain(http.HandlerFunc(api.infoHandler)))
+	mux.Handle("GET /api/browse", loggingChain(http.HandlerFunc(api.browseHandler)))
+	mux.Handle("POST /api/upload", loggingChain(http.HandlerFunc(api.uploadHandler)))
+	mux.Handle("/", loggingChain(http.HandlerFunc(fallbackHandler)))
 	return mux
 }
 
@@ -59,57 +62,4 @@ func loggingHandler(next http.Handler) http.Handler {
 			zap.Float64("duration (us)", float64(duration.Round(time.Microsecond))),
 		)
 	})
-}
-
-func routingHandler(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path == "/healthz" {
-		healthzHandler(w, r)
-		return
-	}
-
-	fallbackHandler(w, r)
-}
-
-func healthzHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte("OK")) //nolint:errcheck // final write for healthy
-}
-
-func fallbackHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.NotFound(w, r)
-		return
-	}
-
-	path := strings.TrimPrefix(r.URL.Path, "/")
-	if path == "" {
-		path = "index.html"
-	}
-
-	f, err := web.DistFS().Open(path)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	defer f.Close()
-
-	info, err := f.Stat()
-	if err != nil || info.IsDir() {
-		http.NotFound(w, r)
-		return
-	}
-
-	rs, ok := f.(io.ReadSeekCloser)
-	if !ok {
-		http.NotFound(w, r)
-		return
-	}
-
-	http.ServeContent(w, r, info.Name(), info.ModTime(), rs)
 }

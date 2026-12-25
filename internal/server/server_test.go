@@ -4,15 +4,15 @@ import (
 	"bfx/internal"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
 func TestHealthz(t *testing.T) {
-	cfg := &internal.BfxConfig{
-		ServerPort: internal.DefaultServerPort,
-	}
+	cfg := internal.DefaultConfig()
+	st := newStore(cfg)
 
-	handler := routeRequests(cfg)
+	handler := routeRequests(cfg, st)
 
 	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
 	rec := httptest.NewRecorder()
@@ -21,12 +21,7 @@ func TestHealthz(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
 	}
-	got := rec.Body.Bytes()
-	want := "OK"
-	if got == nil {
-		t.Fatalf("got nothing, want: %s", want)
-	}
-	if string(got) != want {
-		t.Fatalf("got %s, want %s", string(got), want)
+	if got := strings.TrimSpace(rec.Body.String()); got != `{"status":"ok"}` {
+		t.Fatalf("body = %q, want %q", got, `{"status":"ok"}`)
 	}
 }
