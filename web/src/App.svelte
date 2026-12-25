@@ -95,7 +95,7 @@
       <p>No files yet. Upload a file first.</p>
     {/if}
     <ul>
-      {#each files as file}
+      {#each files as file (file.name)}
         <li>{file.name} ({file.size} bytes)</li>
       {/each}
     </ul>

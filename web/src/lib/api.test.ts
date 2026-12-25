@@ -7,7 +7,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 describe('fetchInfo', () => {
   it('parses the info response', async () => {
-    const fake = vi.fn(async () =>
+    const fake = vi.fn<typeof fetch>(async () =>
       jsonResponse({
         version: 'dev',
         advertise_url: 'http://192.168.1.10:8080/upload',
@@ -30,7 +30,7 @@ describe('fetchInfo', () => {
 
 describe('fetchBrowse', () => {
   it('lists the files in the stored folder', async () => {
-    const fake = vi.fn(async () =>
+    const fake = vi.fn<typeof fetch>(async () =>
       jsonResponse([
         { name: 'a.txt', size: 1 },
         { name: 'b.txt', size: 2 }
@@ -46,7 +46,7 @@ describe('fetchBrowse', () => {
 
 describe('uploadFile', () => {
   it('posts the file as multipart form data', async () => {
-    const fake = vi.fn(async () => jsonResponse({ name: 'a.txt', size: 2 }, 201));
+    const fake = vi.fn<typeof fetch>(async () => jsonResponse({ name: 'a.txt', size: 2 }, 201));
     await expect(
       uploadFile(new File(['hi'], 'a.txt'), fake as typeof fetch)
     ).resolves.toEqual({ name: 'a.txt', size: 2 });
