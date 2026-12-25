@@ -1,5 +1,4 @@
 export interface Info {
-  version: string;
   advertise_url: string;
   root: string;
   max_upload_bytes: number;

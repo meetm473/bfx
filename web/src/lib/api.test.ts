@@ -9,7 +9,6 @@ describe('fetchInfo', () => {
   it('parses the info response', async () => {
     const fake = vi.fn<typeof fetch>(async () =>
       jsonResponse({
-        version: 'dev',
         advertise_url: 'http://192.168.1.10:6173/upload',
         root: '/home/user/bfx/data',
         max_upload_bytes: 20971520
