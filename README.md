@@ -21,13 +21,21 @@ Download `bfx` for your platform, then run it:
 Uploaded files are saved flat in `~/bfx/data` (created if missing), up to
 20 MiB per file by default.
 
-1. Open `http://localhost:6173` on the computer. It shows the upload page
-   and the files stored so far.
-2. On the phone, on the same network, open `http://<computer-LAN-IP>:6173/upload`
-   and pick a file to upload.
+1. Open `http://localhost:6173` on the computer. Click the key button — it
+   shows a 6-digit pass number. Only one host browser holds the key button
+   at a time; on another device it reappears once the first browser closes
+   (within about a minute).
+2. On the phone, on the same network, scan the QR code shown next to the
+   pass number (or open `http://<computer-LAN-IP>:6173/upload` and enter
+   the pass number shown on the computer), and pick a file to upload.
 
-> There is no authentication yet. Anyone on the local network can upload —
-> use bfx only on a trusted LAN.
+> Pass numbers and upload sessions last 30 minutes and clear on restart.
+> API checks, for example:
+>
+> ```bash
+> curl -X POST http://localhost:6173/api/passcode/verify \
+>   -H 'Content-Type: application/json' -d '{"passcode":"123456"}'
+> ```
 
 ## Building from source
 
@@ -37,6 +45,24 @@ Requires Go (see `go.mod`), Node 22, and [`just`](https://github.com/casey/just)
 just build   # build the web UI, embed it, and produce build/bfx
 just run     # build and run
 ```
+
+## Docker
+
+```bash
+docker compose up --build
+```
+
+Runs the same binary in a container on port 6173, with uploads stored in
+`./data`. Open the operator page through the computer's LAN address
+(e.g. `http://192.168.1.10:6173`): the QR code encodes the address used
+to open it, so it stays reachable from a phone instead of pointing at
+the container IP.
+
+## Plain HTTP on the LAN
+
+bfx serves plain HTTP — no certificates to install on any phone or desktop.
+Traffic (pass numbers, session tokens, uploads) is unencrypted, so run it
+only on a trusted local network.
 
 ## Development
 

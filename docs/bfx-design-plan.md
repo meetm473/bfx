@@ -28,10 +28,9 @@ The server uses Go. The user interface uses Svelte. The build embeds the Svelte 
 - File removal, rename, or edit.
 - User accounts and multiple users.
 - A database.
-- TLS, public internet access, and tunneling.
+- Public internet access and tunneling.
 - Resumable or chunked upload.
 - File preview, thumbnails, and virus scan.
-- Authentication. Version 0 adds it later.
 - File hashing. Version 0 adds it later.
 - Security hardening. Version 0 deals with it later.
 - A host path typed directly in the browser. See section 4.
@@ -48,11 +47,13 @@ The operator runs this view in a browser on the host machine. The view shows:
 - The upload URL.
 - The storage root folder.
 - A file picker (camera or gallery), an upload button, and a QR code button.
+- A pass number button. It shows a 6-digit pass number for phone uploads.
 
 ### 3.2 Upload view: `/upload`
 
 The phone runs this view. The QR code points to this route. The view shows:
 
+- A pass number entry (6 digits) until a valid pass session exists.
 - A file picker.
 - Upload progress for the current file.
 - A result for each file.
@@ -76,7 +77,8 @@ Docker container
   |
   +-- Go HTTP server (net/http)
   |     +-- Svelte UI, embedded with go:embed
-  |     +-- /api/info, /api/qr.png, /api/upload
+  |     +-- /api/info, /api/qr.png, /api/passcode, /api/passcode/verify, /api/session, /api/upload
+  |     +-- in-memory pass store (pass numbers and 30-minute sessions)
   |     +-- request logging
   |
   +-- Storage root ~/bfx/data
@@ -87,9 +89,10 @@ Host machine folder ~/bfx/data
 
 | Component | Responsibility | Stack |
 | --- | --- | --- |
-| Server | Routes, handlers, logging | Go, `net/http` |
+| Server | Routes, handlers, logging, session guard, rate limiting | Go, `net/http` |
 | Storage | Flat writes to the root, unique names, atomic rename | Go |
 | QR | Build a PNG from the upload URL | Go, `github.com/skip2/go-qrcode` |
+| Pass pairing | 6-digit pass numbers, 30-minute sessions, one generator device at a time | Go |
 | Network info | Choose a LAN address for the QR URL | Go, `net` package |
 | UI | Operator view and upload view | Svelte 5, Vite, TypeScript |
 | Runtime | Build and run the binary | Docker, multi-stage build |
@@ -102,10 +105,82 @@ The chart below shows the main flow.
 flowchart TD
     Phone["Phone browser"] -->|"scan QR code"| Server["BFX server<br/>Go in Docker"]
     Operator["Operator browser"] -->|"show QR code"| Server
+    Operator -->|"generate pass number"| Server
+    Phone -->|"enter pass number"| Server
     Server --> QR["QR code"]
+    Server --> Pass["Pass store<br/>in-memory, 30 min"]
     Server --> UI["Svelte UI<br/>embedded in the binary"]
     Server --> Store["Store"]
     Store --> Host["Host folder<br/>~/bfx/data"]
+```
+
+### 5.2 Authentication
+
+Only one device holds the generator role at a time: it claims a 45-second lease with `POST /api/passcode/heartbeat` (the host browser heartbeats every 15 seconds) and generation from any other device fails with `409 generator_busy` until the lease lapses, about a minute after that browser closes. Multiple pass numbers can be active at once.
+
+```mermaid
+sequenceDiagram
+    participant Host as Host browser
+    participant Phone as Phone browser
+    participant Server as BFX server
+    participant Pass as Pass store
+    Host->>Server: POST /api/passcode
+    Server->>Pass: mint pass + host session
+    Server-->>Host: passcode + session token
+    Phone->>Server: scan QR, open /upload
+    Phone->>Server: GET /api/session
+    Server-->>Phone: 401 pass_required
+    Phone->>Server: POST /api/passcode/verify
+    Server->>Pass: check + consume pass
+    Pass-->>Server: valid
+    Server-->>Phone: session token, 30 min
+    Phone->>Server: POST /api/upload with Bearer session
+    Server-->>Phone: 201 stored file
+    alt Wrong or expired pass
+        Server-->>Phone: 401 invalid_passcode
+    end
+    alt Upload without session
+        Server-->>Phone: 401 pass_required
+    end
+    alt Unknown path
+        Phone-->>Phone: humorous 404 view
+    end
+```
+
+### 5.3 Pass and session lifecycle
+
+Restart clears all passes and sessions.
+
+```mermaid
+stateDiagram-v2
+    [*] --> PassActive: generated on host
+    PassActive --> PassConsumed: correct pass entered
+    PassActive --> PassExpired: 30 min pass
+    [*] --> SessionValid: pass verified
+    SessionValid --> SessionExpired: 30 min session
+    PassConsumed --> [*]
+    PassExpired --> [*]
+    SessionExpired --> [*]
+```
+
+### 5.4 Request flow
+
+Public paths skip the session guard and the limiter.
+
+```mermaid
+flowchart TD
+    Req["Request"] --> Pub{"Public path?"}
+    Pub -->|"/healthz or UI"| Handler1["Handler"]
+    Pub -->|"/api request"| Sess["Session context"]
+    Sess --> Guard{"Upload with valid session?"}
+    Guard -->|no| E401["401 pass_required"]
+    Guard -->|yes| Limit{"Under limit - session or IP?"}
+    Limit -->|no| E429["429 rate limited"]
+    Limit -->|yes| Handler2["Handler"]
+    Handler1 --> Log["http log line"]
+    Handler2 --> Log
+    E401 --> Log
+    E429 --> Log
 ```
 
 ## 6. Repository layout
@@ -124,8 +199,9 @@ bfx/
     server/
       server.go          # server setup, graceful shutdown
       server_test.go
-      middleware.go      # router, request logging, UI fallback
+      middleware.go      # router, session guard, rate limiter, request logging, UI fallback
       handlers.go        # /api/info, qr, upload
+      passcodes.go       # pass store, sessions
       handlers_test.go
     store/
       store.go           # flat-root writes, unique names
@@ -175,13 +251,19 @@ Rules for the layout:
 | --- | --- | --- |
 | GET | `/healthz` | Return `{ "status": "ok" }`. |
 | GET | `/api/info` | Version, advertise URL, root, max upload size. |
-| GET | `/api/qr.png` | PNG image. It encodes `/upload`. |
-| POST | `/api/upload` | Multipart form field `file`. Store one file flat in the root. Return `{ "name": "...", "size": 0 }`. |
+| GET | `/api/qr.png` | PNG image. It encodes `/upload`, plus `?pass=<code>` when a valid pass number is given; the page redeems it on load and strips the parameter. |
+| POST | `/api/passcode` | Mint a 6-digit pass number plus a host session. Fails `409 generator_busy` when another device holds the generator lease. |
+| POST | `/api/passcode/heartbeat` | Claim or refresh the single-generator lease (45 s) for the caller's device id. `409 generator_busy` when another device holds it. | Return `{ "passcode": "...", "session_token": "...", "expires_at": "..." }`. |
+| POST | `/api/passcode/verify` | JSON `{ "passcode": "123456" }`. Consume the pass and return `{ "session_token": "...", "expires_at": "..." }`. Wrong or expired pass: `401 invalid_passcode`. |
+| GET | `/api/session` | `200 { "valid": true, "expires_at": "..." }` with a valid session token, else `401`. |
+| POST | `/api/upload` | Requires a pass session, else `401 pass_required`. Multipart form field `file`. Store one file flat in the root. Return `{ "name": "...", "size": 0 }`. |
 | GET | `/` and `/upload` | Serve the embedded UI. |
+
+API routes are rate limited per session (else per IP). Over the limit returns `429` with `Retry-After`. Every browser sends a persistent `X-Device-Id` header; log lines carry `device` (per-browser) and `session` (per-pass-entry) ids — there are no user accounts.
 
 ## 8. Upload handling
 
-The server processes one upload request in this order:
+Uploads require a valid pass session (see section 7). The server processes one upload request in this order:
 
 1. Limit the request body to the max upload size.
 2. Parse the multipart form. Take the `file` part.
@@ -205,6 +287,7 @@ Add the other settings as defaults in `BfxConfig`. Add no env vars. Add CLI flag
 | Root | `~/bfx/data` | Storage root. Must be a mounted volume. |
 | Max upload size | `20971520` | Max size per file. Default is 20 MiB. |
 | Advertise host | auto | Host part of the QR URL. Auto picks a LAN IPv4 address. |
+| Rate limit per minute | `60` | API requests per session or IP. `0` disables. Flag `--rateLimitPerMinute`. |
 
 The server creates the root folder if it does not exist. There is no state file.
 
@@ -220,7 +303,7 @@ http://<advertise-host>:6173/upload
 
 `internal/store/host.go` picks the first non-loopback, non-link-local IPv4 address. Docker NAT and VPNs can break this pick. The operator view shows the chosen URL. The operator checks the URL. Add a CLI flag for the advertise host later.
 
-The server uses plain HTTP on the local network.
+The server serves plain HTTP on the LAN: no certificates on any device (Android browsers cannot install a local CA directly, so HTTPS would force a Settings install on phones). Pass numbers and sessions travel unencrypted, so use this only on a trusted network; both last 30 minutes and clear on restart.
 
 ## 11. Docker
 
@@ -274,7 +357,7 @@ For a phone test on a real network, run the Go binary. Use the defaults in `BfxC
 | Package | Cases |
 | --- | --- |
 | `internal/store` | Unique names on collision, temporary file cleanup on error. |
-| `internal/server` | Upload success, oversize returns `413`, QR returns a PNG. |
+| `internal/server` | Upload success, oversize returns `413`, QR returns a PNG, pass pairing, session gate, rate limit. |
 | `internal` (`config.go`) | Defaults. Validation rejects empty paths and non-positive limits. |
 | `internal/store` (`host.go`) | The code rejects loopback and link-local addresses. |
 
@@ -362,7 +445,9 @@ Build the backend first. The API contract drives the UI. The UI comes second.
 | UI stack | Svelte 5, Vite, TypeScript | Small bundle, single-page UI. | The UI grows beyond two views. |
 | State | None. No state file, no database. | The server keeps no listing or history. | Multiple containers share storage. |
 | Final image | Alpine | Small image with a shell for debugging. | A scratch image becomes safe to debug. |
-| Authentication | None in version 0 | Version 0 focuses on the upload flow. | The team adds authentication. |
+| Authentication | Pass-number pairing, 30-minute sessions | No accounts or provisioning. The host browser mints 6-digit codes; one device at a time holds the generator lease. | A need for named users appears. |
+| Transport | Plain HTTP on the LAN | No certificate install on any device; pass numbers still gate uploads. | Encrypted transport or real domains appear. |
+| Rate limiting | Per session/IP fixed window, 60/min default | Bounds pass guessing. | Usage grows. |
 | File hashing | None in version 0 | Version 0 focuses on the upload flow. | The team adds file hashing. |
 | Build runner | `justfile` | One file holds the build recipes. | The team switches build tools. |
 
@@ -373,7 +458,7 @@ Risks:
 - LAN address detection can pick the wrong interface. Mitigation: a visible URL check in the operator view.
 - A slow WiFi link has no resume. A dropped upload starts again from zero.
 - A host base folder change needs a Compose edit and a restart.
-- Version 0 has no authentication. Anyone on the local network can upload. Use version 0 for local testing only.
+- Anyone who can see the host screen can mint a pass number. Keep the operator view out of sight; the rate limiter only slows pass guessing.
 
 Open questions with defaults set:
 
