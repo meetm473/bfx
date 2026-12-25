@@ -10,13 +10,13 @@ describe('fetchInfo', () => {
     const fake = vi.fn<typeof fetch>(async () =>
       jsonResponse({
         version: 'dev',
-        advertise_url: 'http://192.168.1.10:8080/upload',
+        advertise_url: 'http://192.168.1.10:6173/upload',
         root: '/home/user/bfx/data',
         max_upload_bytes: 20971520
       })
     );
     await expect(fetchInfo(fake as typeof fetch)).resolves.toMatchObject({
-      advertise_url: 'http://192.168.1.10:8080/upload',
+      advertise_url: 'http://192.168.1.10:6173/upload',
       max_upload_bytes: 20971520
     });
     expect(fake.mock.calls[0][0]).toBe('/api/info');

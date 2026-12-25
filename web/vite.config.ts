@@ -5,8 +5,8 @@ export default defineConfig({
   plugins: [svelte()],
   server: {
     proxy: {
-      '/api': 'http://localhost:8080',
-      '/healthz': 'http://localhost:8080'
+      '/api': 'http://localhost:6173',
+      '/healthz': 'http://localhost:6173'
     }
   },
   build: {

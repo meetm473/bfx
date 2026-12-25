@@ -205,7 +205,7 @@ Add the other settings as defaults in `BfxConfig`. Add no env vars. Add CLI flag
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| Server port | `8080` | Listen port inside the container. |
+| Server port | `6173` | Listen port inside the container. |
 | Root | `~/bfx/data` | Storage root. Must be a mounted volume. |
 | Max upload size | `20971520` | Max size per file. Default is 20 MiB. |
 | Advertise host | auto | Host part of the QR URL. Auto picks a LAN IPv4 address. |
@@ -214,12 +214,12 @@ The server creates the root folder if it does not exist. There is no state file.
 
 ## 10. Networking and QR code
 
-The server listens on all container interfaces. It uses `BfxConfig.ServerPort`. Compose publishes port `8080:8080` on the host.
+The server listens on all container interfaces. It uses `BfxConfig.ServerPort`. Compose publishes port `6173:6173` on the host.
 
 The advertise URL has this form:
 
 ```text
-http://<advertise-host>:8080/upload
+http://<advertise-host>:6173/upload
 ```
 
 `internal/store/host.go` picks the first non-loopback, non-link-local IPv4 address. Docker NAT and VPNs can break this pick. The operator view shows the chosen URL. The operator checks the URL. Add a CLI flag for the advertise host later.
@@ -234,7 +234,7 @@ The Dockerfile has three stages.
 
 1. Node stage: `node:22-alpine`. Run `npm ci`. Run `npm run build`. Output goes to `web/dist`.
 2. Go stage: `golang:1.27-alpine`. Copy `web/dist` to `internal/web/dist`. Run `go build -trimpath -ldflags "-s -w"`. Output is a single binary named `bfx`.
-3. Final stage: `alpine:3.21`. Run as a non-root user named `bfx`. Copy only the binary. Declare `VOLUME /home/bfx`. Expose port `8080`. Add a `HEALTHCHECK` that calls `/healthz`. Set `ENTRYPOINT ["/bfx"]`.
+3. Final stage: `alpine:3.21`. Run as a non-root user named `bfx`. Copy only the binary. Declare `VOLUME /home/bfx`. Expose port `6173`. Add a `HEALTHCHECK` that calls `/healthz`. Set `ENTRYPOINT ["/bfx"]`.
 
 Pin both builder versions in the Dockerfile. Update them at build time, not by hand in code.
 
@@ -247,7 +247,7 @@ services:
   bfx:
     build: .
     ports:
-      - "8080:8080"
+      - "6173:6173"
     volumes:
       - ~/bfx:/home/bfx
 ```
@@ -263,7 +263,7 @@ The repo uses a `justfile` at the repo root. Run `just --list` to see the recipe
 | `just web` | Build the Svelte app into `web/dist`. |
 | `just build` | Build the UI, copy it into `internal/web/dist`, then run `go build`. |
 | `just run` | Run the binary. Serve the embedded UI. Use the defaults in `BfxConfig`. |
-| `just dev` | Run the Vite dev server. It proxies `/api` and `/healthz` to `localhost:8080`. Run `go run .` in a second terminal. |
+| `just dev` | Run the Vite dev server. It proxies `/api` and `/healthz` to `localhost:6173`. Run `go run .` in a second terminal. |
 | `just test` | Run `go test ./...` and the Vitest tests. |
 | `just docker` | Build the image as `bfx`. |
 | `just compose-up` | Start the container with Compose. |

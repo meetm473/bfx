@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	DefaultServerPort     uint16 = 8080
+	DefaultServerPort     uint16 = 6173
 	DefaultMaxUploadBytes int64  = 20 * 1024 * 1024
 	DefaultAdvertiseHost  string = "" // empty means auto-detect
 )

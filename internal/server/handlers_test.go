@@ -36,7 +36,7 @@ func TestInfoHandler(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode body: %v", err)
 	}
-	if body["advertise_url"] != "http://192.168.1.10:8080/upload" {
+	if body["advertise_url"] != "http://192.168.1.10:6173/upload" {
 		t.Errorf("advertise_url = %v", body["advertise_url"])
 	}
 	if _, ok := body["destination"]; ok {
