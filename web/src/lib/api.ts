@@ -28,12 +28,6 @@ export async function fetchInfo(
   return requestJson<Info>(fetchFn, '/api/info');
 }
 
-export async function fetchBrowse(
-  fetchFn: typeof fetch = fetch
-): Promise<Upload[]> {
-  return requestJson<Upload[]>(fetchFn, '/api/browse');
-}
-
 export async function uploadFile(
   file: File,
   fetchFn: typeof fetch = fetch

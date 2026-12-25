@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { fetchHealth } from './lib/health';
-  import { fetchBrowse, uploadFile, type Upload } from './lib/api';
+  import { fetchInfo, uploadFile } from './lib/api';
   import { formatBytes, timestampedName } from './lib/format';
 
   type Theme = 'light' | 'dark';
@@ -16,11 +16,12 @@
   let cameraInput = $state<HTMLInputElement | null>(null);
   let galleryInput = $state<HTMLInputElement | null>(null);
   let sending = $state(false);
-  let files = $state<Upload[]>([]);
-  let expanded = $state(false);
-  let loadingFiles = $state(false);
   let status = $state('');
   let statusIsError = $state(false);
+  let showQR = $state(false);
+  let advertiseUrl = $state('');
+
+  const showQRButton = !/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
 
   const healthLabel = $derived(
     health === 'ok' ? 'Online' : health === 'checking' ? 'Checking' : 'Offline'
@@ -38,6 +39,23 @@
   function applyTheme(next: Theme) {
     theme = next;
     document.documentElement.dataset.theme = next;
+  }
+
+  function openQR() {
+    showQR = true;
+    if (!advertiseUrl) {
+      void fetchInfo()
+        .then((info) => {
+          advertiseUrl = info.advertise_url;
+        })
+        .catch(() => undefined);
+    }
+  }
+
+  function onKeydown(event: KeyboardEvent) {
+    if (event.key === 'Escape') {
+      showQR = false;
+    }
   }
 
   function toggleTheme() {
@@ -92,50 +110,6 @@
     statusIsError = false;
   }
 
-  function storedExpanded(): boolean {
-    try {
-      return localStorage.getItem('bfx-files-expanded') === 'true';
-    } catch {
-      return false;
-    }
-  }
-
-  function persistExpanded(value: boolean) {
-    try {
-      localStorage.setItem('bfx-files-expanded', String(value));
-    } catch {
-      return;
-    }
-  }
-
-  async function loadFiles(showError = true): Promise<boolean> {
-    loadingFiles = true;
-    try {
-      files = await fetchBrowse();
-      return true;
-    } catch (err) {
-      if (showError) {
-        status = err instanceof Error ? err.message : 'Could not list files.';
-        statusIsError = true;
-      }
-      return false;
-    } finally {
-      loadingFiles = false;
-    }
-  }
-
-  async function toggleFiles() {
-    if (expanded) {
-      expanded = false;
-      persistExpanded(false);
-      return;
-    }
-    if (await loadFiles()) {
-      expanded = true;
-      persistExpanded(true);
-    }
-  }
-
   async function sendUpload() {
     if (!selectedFile || sending) {
       return;
@@ -147,9 +121,6 @@
       const upload = await uploadFile(selectedFile);
       status = `Uploaded ${upload.name} (${formatBytes(upload.size)}).`;
       clearSelection();
-      if (expanded) {
-        await loadFiles();
-      }
     } catch (err) {
       status = err instanceof Error ? err.message : 'Upload failed.';
       statusIsError = true;
@@ -162,12 +133,6 @@
     void fetchHealth().then((value) => {
       health = value === 'ok' ? 'ok' : 'unavailable';
     });
-
-    if (storedExpanded()) {
-      void loadFiles(false).then((loaded) => {
-        expanded = loaded;
-      });
-    }
 
     const query = window.matchMedia('(prefers-color-scheme: dark)');
     const onSystemChange = (event: MediaQueryListEvent) => {
@@ -195,6 +160,32 @@
         <span class="health-dot {health}" aria-hidden="true"></span>
         {healthLabel}
       </span>
+      {#if showQRButton}
+        <button
+          type="button"
+          class="btn btn-icon"
+          onclick={openQR}
+          aria-label="Show QR code"
+          title="Show QR code"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <rect x="3" y="3" width="7" height="7" rx="1" />
+            <rect x="14" y="3" width="7" height="7" rx="1" />
+            <rect x="3" y="14" width="7" height="7" rx="1" />
+            <rect x="14" y="14" width="3" height="3" />
+            <rect x="18" y="18" width="3" height="3" />
+            <path d="M21 14v3M14 21h3" />
+          </svg>
+        </button>
+      {/if}
       <button
         type="button"
         class="btn btn-icon"
@@ -311,38 +302,36 @@
         <p class="status {statusIsError ? 'error' : ''}" aria-live="polite">{status}</p>
       {/if}
     </section>
+  </main>
 
-    <section class="card" aria-label="Files on the server">
-      <h2>Files</h2>
+  {#if showQR}
+    <div class="modal-overlay">
       <button
         type="button"
-        class="btn btn-block"
-        disabled={loadingFiles}
-        onclick={toggleFiles}
+        class="modal-backdrop"
+        aria-label="Close QR code"
+        onclick={() => (showQR = false)}
+      ></button>
+      <div
+        class="qr-card"
+        role="dialog"
+        aria-modal="true"
+        aria-label="QR code for uploading from a phone"
       >
-        {loadingFiles ? 'Loading…' : expanded ? 'Hide files' : 'Show files'}
-      </button>
-
-      {#if expanded}
-        {#if files.length === 0}
-          <p class="empty">No files yet. Upload one above.</p>
-        {:else}
-          <ul class="file-list">
-            {#each files as file (file.name)}
-              <li>
-                <span class="file-row">
-                  <span class="file-name">{file.name}</span>
-                  <span class="file-size">{formatBytes(file.size)}</span>
-                </span>
-              </li>
-            {/each}
-          </ul>
-          <p class="file-count">
-            {files.length}
-            {files.length === 1 ? 'file' : 'files'}
-          </p>
+        <button
+          type="button"
+          class="preview-remove"
+          onclick={() => (showQR = false)}
+          aria-label="Close QR code">×</button
+        >
+        <img class="qr-img" src="/api/qr.png" alt="QR code for the BFX upload page" />
+        {#if advertiseUrl}
+          <p class="qr-url">{advertiseUrl}</p>
         {/if}
-      {/if}
-    </section>
-  </main>
+        <p class="qr-hint">Scan with your phone to open the upload page</p>
+      </div>
+    </div>
+  {/if}
 </div>
+
+<svelte:window onkeydown={onKeydown} />

@@ -19,7 +19,7 @@ The server uses Go. The user interface uses Svelte. The build embeds the Svelte 
 - File upload from a phone browser.
 - All files stored flat in one root folder on the host. No subfolder choice.
 - A single file per upload request. The UI uploads several files one by one.
-- A browse list of the files in the root folder, loaded on demand.
+- A QR code shown on the host browser that opens the upload page on a phone.
 - Simple Go tests and simple UI tests.
 
 ### 2.2 Version 0 excludes
@@ -47,7 +47,7 @@ The operator runs this view in a browser on the host machine. The view shows:
 - The QR code image.
 - The upload URL.
 - The storage root folder.
-- A file picker, an upload button, and a browse button that lists the files in the root.
+- A file picker (camera or gallery), an upload button, and a QR code button.
 
 ### 3.2 Upload view: `/upload`
 
@@ -76,8 +76,7 @@ Docker container
   |
   +-- Go HTTP server (net/http)
   |     +-- Svelte UI, embedded with go:embed
-  |     +-- /api/info, /api/qr.png, /api/browse
-  |     +-- /api/upload
+  |     +-- /api/info, /api/qr.png, /api/upload
   |     +-- request logging
   |
   +-- Storage root ~/bfx/data
@@ -89,7 +88,7 @@ Host machine folder ~/bfx/data
 | Component | Responsibility | Stack |
 | --- | --- | --- |
 | Server | Routes, handlers, logging | Go, `net/http` |
-| Storage | Flat writes to the root, unique names, file listing | Go |
+| Storage | Flat writes to the root, unique names, atomic rename | Go |
 | QR | Build a PNG from the upload URL | Go, `github.com/skip2/go-qrcode` |
 | Network info | Choose a LAN address for the QR URL | Go, `net` package |
 | UI | Operator view and upload view | Svelte 5, Vite, TypeScript |
@@ -102,7 +101,7 @@ The chart below shows the main flow.
 ```mermaid
 flowchart TD
     Phone["Phone browser"] -->|"scan QR code"| Server["BFX server<br/>Go in Docker"]
-    Operator["Operator browser"] -->|"browse stored files"| Server
+    Operator["Operator browser"] -->|"show QR code"| Server
     Server --> QR["QR code"]
     Server --> UI["Svelte UI<br/>embedded in the binary"]
     Server --> Store["Store"]
@@ -126,10 +125,10 @@ bfx/
       server.go          # server setup, graceful shutdown
       server_test.go
       middleware.go      # router, request logging, UI fallback
-      handlers.go        # /api/info, browse, upload
+      handlers.go        # /api/info, qr, upload
       handlers_test.go
     store/
-      store.go           # flat-root writes, unique names, file listing
+      store.go           # flat-root writes, unique names
       store_test.go
       host.go            # host pick for the advertise URL
       host_test.go
@@ -177,11 +176,8 @@ Rules for the layout:
 | GET | `/healthz` | Return `{ "status": "ok" }`. |
 | GET | `/api/info` | Version, advertise URL, root, max upload size. |
 | GET | `/api/qr.png` | PNG image. It encodes `/upload`. |
-| GET | `/api/browse` | List files stored in the root. Returns `[{ "name": "...", "size": 0 }]`. |
 | POST | `/api/upload` | Multipart form field `file`. Store one file flat in the root. Return `{ "name": "...", "size": 0 }`. |
 | GET | `/` and `/upload` | Serve the embedded UI. |
-
-`/api/browse` lists files only. It skips subfolders and hidden temp files.
 
 ## 8. Upload handling
 
@@ -277,8 +273,8 @@ For a phone test on a real network, run the Go binary. Use the defaults in `BfxC
 
 | Package | Cases |
 | --- | --- |
-| `internal/store` | Unique names on collision, temporary file cleanup on error, file listing skips subfolders and hidden temp files. |
-| `internal/server` | Upload success, oversize returns `413`, browse lists uploaded files. |
+| `internal/store` | Unique names on collision, temporary file cleanup on error. |
+| `internal/server` | Upload success, oversize returns `413`, QR returns a PNG. |
 | `internal` (`config.go`) | Defaults. Validation rejects empty paths and non-positive limits. |
 | `internal/store` (`host.go`) | The code rejects loopback and link-local addresses. |
 
@@ -312,25 +308,25 @@ Exit check: `just build` produces a binary. The binary serves the UI shell and `
 Deliverables:
 
 - Extend `BfxConfig` in `internal/config.go`. Add fields with defaults. Keep validation. Add no env vars. Add CLI flags later. See section 9.
-- `internal/store`: flat writes to the root, unique names, and file listing. See section 8.
-- Handlers: `info`, `browse`, and `upload`. Follow section 7.
+- `internal/store`: flat writes to the root and unique names. See section 8.
+- Handlers: `info`, `qr`, and `upload`. Follow section 7.
 - Go tests from section 13.1.
 
 Exit check:
 
 - `curl` uploads one file into the root.
-- `GET /api/browse` lists the uploaded file.
+- `GET /api/qr.png` returns a PNG of the upload URL.
 - An oversize upload returns `413`.
 
 ### Phase 2: UI
 
 Deliverables:
 
-- Operator view: advertise URL, file picker, upload button, browse file list.
+- Operator view: advertise URL, file picker, upload button, QR code button.
 - Upload view: file picker, progress, per-file result.
 - Vitest tests for the API client.
 
-Exit check: a phone scans the QR code, uploads a file, and the file appears in the browse list for the root folder.
+Exit check: a phone scans the QR code, uploads a file, and the file is saved in the root folder.
 
 ### Phase 3: Docker and docs
 
@@ -359,12 +355,12 @@ Build the backend first. The API contract drives the UI. The UI comes second.
 
 | Decision | Choice | Reason | Revisit when |
 | --- | --- | --- | --- |
-| Storage | One flat root, no subfolder choice | Simplest design that validates the upload/browse framework. | A need for folders appears. |
+| Storage | One flat root, no subfolder choice | Simplest design that validates the upload framework. | A need for folders appears. |
 | Upload size | One file per request | Simple, testable, streams to disk. | A need for resumable upload appears. |
 | QR generation | Server-side PNG | One place builds the URL. Tests can check the PNG bytes. | The UI needs a live QR preview. |
 | Downloads | None in version 0 | Version 0 keeps the scope small. | A download need appears. |
 | UI stack | Svelte 5, Vite, TypeScript | Small bundle, single-page UI. | The UI grows beyond two views. |
-| State | None. No state file, no database. | Browse reads the root folder directly. | Multiple containers share storage. |
+| State | None. No state file, no database. | The server keeps no listing or history. | Multiple containers share storage. |
 | Final image | Alpine | Small image with a shell for debugging. | A scratch image becomes safe to debug. |
 | Authentication | None in version 0 | Version 0 focuses on the upload flow. | The team adds authentication. |
 | File hashing | None in version 0 | Version 0 focuses on the upload flow. | The team adds file hashing. |

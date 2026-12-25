@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fetchBrowse, fetchInfo, uploadFile } from './api';
+import { fetchInfo, uploadFile } from './api';
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status });
@@ -25,22 +25,6 @@ describe('fetchInfo', () => {
   it('throws on error status', async () => {
     const fake = vi.fn(async () => new Response('', { status: 500 }));
     await expect(fetchInfo(fake as typeof fetch)).rejects.toThrow('HTTP 500');
-  });
-});
-
-describe('fetchBrowse', () => {
-  it('lists the files in the stored folder', async () => {
-    const fake = vi.fn<typeof fetch>(async () =>
-      jsonResponse([
-        { name: 'a.txt', size: 1 },
-        { name: 'b.txt', size: 2 }
-      ])
-    );
-    await expect(fetchBrowse(fake as typeof fetch)).resolves.toEqual([
-      { name: 'a.txt', size: 1 },
-      { name: 'b.txt', size: 2 }
-    ]);
-    expect(fake.mock.calls[0][0]).toBe('/api/browse');
   });
 });
 
