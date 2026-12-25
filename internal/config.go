@@ -4,22 +4,53 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 
 	"go.uber.org/zap"
 )
 
 const (
-	DefaultServerPort uint16 = 8080
+	DefaultServerPort     uint16 = 8080
+	DefaultMaxUploadBytes int64  = 20 * 1024 * 1024
+	DefaultAdvertiseHost  string = "" // empty means auto-detect
 )
 
+// DefaultRoot returns ~/bfx/data, or bfx/data if there is no home directory.
+func DefaultRoot() string {
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		return filepath.Join(home, "bfx", "data")
+	}
+	return filepath.Join("bfx", "data")
+}
+
+// DefaultConfig returns a BfxConfig with default values.
+func DefaultConfig() *BfxConfig {
+	return &BfxConfig{
+		ServerPort:     DefaultServerPort,
+		Root:           DefaultRoot(),
+		MaxUploadBytes: DefaultMaxUploadBytes,
+		AdvertiseHost:  DefaultAdvertiseHost,
+	}
+}
+
 type BfxConfig struct {
-	ServerPort uint16
-	logger     *zap.Logger
+	ServerPort     uint16
+	Root           string
+	MaxUploadBytes int64
+	AdvertiseHost  string
+	logger         *zap.Logger
 }
 
 func (b *BfxConfig) Validate() error {
 	if b.ServerPort < 1023 {
 		return fmt.Errorf("serverPort is out of valid range")
+	}
+	if b.Root == "" {
+		return fmt.Errorf("root must not be empty")
+	}
+	if b.MaxUploadBytes <= 0 {
+		return fmt.Errorf("max upload bytes must be positive")
 	}
 	return nil
 }
@@ -36,7 +67,7 @@ func (b *BfxConfig) GetLogger() (l *zap.Logger) {
 	return b.logger
 }
 
-// Utility method to inject external logger into the response context
+// AddLogger injects the logger into the request context.
 func (b *BfxConfig) AddLogger(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := context.WithValue(r.Context(), CtxKey{}, b.logger)
