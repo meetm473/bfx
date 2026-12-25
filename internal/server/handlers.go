@@ -55,6 +55,7 @@ func (h *apiHandler) uploadHandler(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	// Headroom for multipart framing; the store enforces the exact limit.
 	r.Body = http.MaxBytesReader(w, r.Body, h.cfg.MaxUploadBytes+1<<20)
+	//nolint:gosec // body bounded by MaxBytesReader above
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
