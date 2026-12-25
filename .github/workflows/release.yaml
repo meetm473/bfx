@@ -1,19 +1,11 @@
 name: release
 
-# Cut a release on every conventional commit pushed to main.
-# Version scheme: v<year>.<month>.<patch> — year and zero-padded month
-# come from the head commit's date (UTC). <patch> is one more than the
-# highest existing patch for that month, so the first release of a
-# month is .0 (e.g. v2026.12.0). Existing tags are the source of
-# truth for numbering; there is no version file to bump. The version
-# is carried by the tag, the release, and the asset filenames only —
-# the Go source carries no version.
+# Version: v<year>.<month>.<patch> from the head commit date (UTC);
+# patch increments within the month, first release of a month is .0.
 on:
   push:
     branches: [main]
 
-# Serialize releases so two runs cannot compute the same version
-# from the same tag list.
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
