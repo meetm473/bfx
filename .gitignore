@@ -248,3 +248,4 @@ internal/web/dist/
 !web/src/lib/
 !web/src/lib/**
 data/
+keys/

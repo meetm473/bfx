@@ -1,0 +1,12 @@
+services:
+  bfx:
+    build: .
+    image: bfx
+    container_name: bfx
+    restart: unless-stopped
+    ports:
+      # Must match the listen port: the QR/advertise URL uses it.
+      - "6173:6173"
+    volumes:
+      # Host ./data = the binary's default root ($HOME/bfx/data, HOME=/home/bfx in the image).
+      - ./data:/home/bfx/bfx/data
