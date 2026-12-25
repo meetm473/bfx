@@ -27,10 +27,10 @@ jobs:
           MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           subject=$(printf '%s' "$MESSAGE" | head -n 1)
-          if printf '%s' "$subject" | grep -Eq '^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([^()]+\))?!?: [^[:space:]]'; then
+          if printf '%s' "$subject" | grep -Eq '^(feat|fix)\([^()[:space:]][^()]*\): [^[:space:]]'; then
             echo "match=true" >> "$GITHUB_OUTPUT"
           else
-            echo "Head commit is not a conventional commit ($subject); skipping release."
+            echo "Head commit is not a scoped feat/fix commit ($subject); skipping release."
             echo "match=false" >> "$GITHUB_OUTPUT"
           fi
 
