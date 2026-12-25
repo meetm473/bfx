@@ -1,0 +1,70 @@
+name: test
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+    - '**.go'
+    - 'go.mod'
+    - 'go.sum'
+    - 'web/**'
+    - '.github/**'
+  merge_group:
+  push:
+    branches: [main]
+    paths:
+    - '**.go'
+    - 'go.mod'
+    - 'go.sum'
+    - 'web/**'
+    - '.github/**'
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: go and web tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install web dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: Build web UI
+        working-directory: web
+        run: npm run build
+
+      - name: Embed web UI
+        run: |
+          rm -rf internal/web/dist
+          mkdir -p internal/web/dist
+          cp -r web/dist/. internal/web/dist/
+
+      - name: Run Go tests
+        run: go test ./...
+
+      - name: Run web tests
+        working-directory: web
+        run: npm run test
