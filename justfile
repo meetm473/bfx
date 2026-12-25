@@ -3,6 +3,8 @@ web:
 
 lint:
 	golangci-lint --config ./.github/.golangci.yaml run --fix ./...
+	cd web && npm run lint
+	cd web && npm run check
 
 ui-dist: web
 	rm -rf internal/web/dist
