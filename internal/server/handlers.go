@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/skip2/go-qrcode"
 	"go.uber.org/zap"
 )
 
@@ -42,13 +43,26 @@ func (h *apiHandler) infoHandler(w http.ResponseWriter, _ *http.Request) {
 	})
 }
 
-func (h *apiHandler) browseHandler(w http.ResponseWriter, _ *http.Request) {
-	files, err := h.store.ListFiles()
+func (h *apiHandler) qrHandler(w http.ResponseWriter, _ *http.Request) {
+	host, err := store.Host(h.cfg.AdvertiseHost)
 	if err != nil {
-		http.Error(w, "browse failed", http.StatusInternalServerError)
+		http.Error(w, "advertise host unavailable", http.StatusInternalServerError)
 		return
 	}
-	writeJSON(w, http.StatusOK, files)
+	content := fmt.Sprintf("http://%s:%d/upload", host, h.cfg.ServerPort)
+	qr, err := qrcode.New(content, qrcode.Medium)
+	if err != nil {
+		http.Error(w, "qr code unavailable", http.StatusInternalServerError)
+		return
+	}
+	png, err := qr.PNG(512)
+	if err != nil {
+		http.Error(w, "qr code unavailable", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(png) //nolint:errcheck // response write
 }
 
 func (h *apiHandler) uploadHandler(w http.ResponseWriter, r *http.Request) {

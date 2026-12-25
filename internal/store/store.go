@@ -36,30 +36,6 @@ func (s *Store) EnsureRoot() error {
 	return os.MkdirAll(s.Root, 0o755)
 }
 
-// ListFiles returns files directly in Root, sorted by name.
-// Subfolders, hidden temp files, and legacy state.json are skipped.
-func (s *Store) ListFiles() ([]Upload, error) {
-	entries, err := os.ReadDir(s.Root)
-	if errors.Is(err, os.ErrNotExist) {
-		return []Upload{}, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("list folder: %w", err)
-	}
-	files := make([]Upload, 0, len(entries))
-	for _, entry := range entries {
-		if entry.IsDir() || entry.Name() == "state.json" || strings.HasPrefix(entry.Name(), ".") {
-			continue
-		}
-		info, err := entry.Info()
-		if err != nil {
-			return nil, fmt.Errorf("stat file: %w", err)
-		}
-		files = append(files, Upload{Name: entry.Name(), Size: info.Size()})
-	}
-	return files, nil
-}
-
 // Save writes src to Root under a unique name.
 func (s *Store) Save(name string, src io.Reader) (Upload, error) {
 	s.mu.Lock()

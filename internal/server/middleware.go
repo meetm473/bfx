@@ -26,7 +26,7 @@ func routeRequests(b *internal.BfxConfig, st *store.Store) http.Handler {
 	api := &apiHandler{cfg: b, store: st}
 	mux.Handle("/healthz", loggingChain(http.HandlerFunc(healthzHandler)))
 	mux.Handle("GET /api/info", loggingChain(http.HandlerFunc(api.infoHandler)))
-	mux.Handle("GET /api/browse", loggingChain(http.HandlerFunc(api.browseHandler)))
+	mux.Handle("GET /api/qr.png", loggingChain(http.HandlerFunc(api.qrHandler)))
 	mux.Handle("POST /api/upload", loggingChain(http.HandlerFunc(api.uploadHandler)))
 	mux.Handle("/", loggingChain(http.HandlerFunc(fallbackHandler)))
 	return mux

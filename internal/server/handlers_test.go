@@ -47,45 +47,19 @@ func TestInfoHandler(t *testing.T) {
 	}
 }
 
-func TestBrowseHandler(t *testing.T) {
-	h := testHandler(t)
-
-	req := httptest.NewRequest(http.MethodGet, "/api/browse", nil)
+func TestQRHandler(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/api/qr.png", nil)
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("browse status = %d, want %d", rec.Code, http.StatusOK)
-	}
-	if got := strings.TrimSpace(rec.Body.String()); got != "[]" {
-		t.Errorf("browse body = %q, want %q", got, "[]")
-	}
+	testHandler(t).ServeHTTP(rec, req)
 
-	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, uploadRequest(t, "photo.jpg", "data"))
-	if rec.Code != http.StatusCreated {
-		t.Fatalf(
-			"upload status = %d, want %d (body: %s)",
-			rec.Code,
-			http.StatusCreated,
-			rec.Body.String(),
-		)
-	}
-
-	req = httptest.NewRequest(http.MethodGet, "/api/browse", nil)
-	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("browse status = %d, want %d", rec.Code, http.StatusOK)
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
 	}
-	var files []struct {
-		Name string `json:"name"`
-		Size int64  `json:"size"`
+	if ct := rec.Header().Get("Content-Type"); ct != "image/png" {
+		t.Errorf("Content-Type = %q, want image/png", ct)
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &files); err != nil {
-		t.Fatalf("decode body: %v", err)
-	}
-	if len(files) != 1 || files[0].Name != "photo.jpg" || files[0].Size != 4 {
-		t.Errorf("browse files = %+v, want [{photo.jpg 4}]", files)
+	if body := rec.Body.Bytes(); !bytes.HasPrefix(body, []byte{0x89, 'P', 'N', 'G'}) {
+		t.Errorf("body = %q..., want PNG data", body[:min(8, len(body))])
 	}
 }
 
