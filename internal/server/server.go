@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"strconv"
 	"time"
@@ -22,6 +23,7 @@ func NewServer(b *internal.BfxConfig) *http.Server {
 	return &http.Server{
 		Addr:              ":" + strconv.Itoa(int(b.ServerPort)),
 		Handler:           routeRequests(b, newStore(b)),
+		ErrorLog:          zap.NewStdLog(b.GetLogger()),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       30 * time.Second,
 	}
@@ -31,13 +33,22 @@ func RunServer(ctx context.Context, b *internal.BfxConfig) error {
 	if err := newStore(b).EnsureRoot(); err != nil {
 		return fmt.Errorf("create root folder: %w", err)
 	}
+	if _, err := store.Host(b.AdvertiseHost); err != nil {
+		return fmt.Errorf("advertise host: %w", err)
+	}
+	//nolint:gosec // LAN server binds all interfaces by design
+	listener, err := net.Listen("tcp", ":"+strconv.Itoa(int(b.ServerPort)))
+	if err != nil {
+		return fmt.Errorf("listen: %w", err)
+	}
 	srv := NewServer(b)
 
 	errCh := make(chan error, 1)
 
 	go func() {
 		b.GetLogger().Info("starting server", zap.Int("serverPort", int(b.ServerPort)))
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := srv.Serve(listener); err != nil &&
+			!errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 		}
 	}()

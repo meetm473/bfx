@@ -18,7 +18,8 @@ func TestDefaultConfig(t *testing.T) {
 	cfg := DefaultConfig()
 	if cfg.ServerPort != DefaultServerPort || cfg.Root != DefaultRoot() ||
 		cfg.MaxUploadBytes != DefaultMaxUploadBytes ||
-		cfg.AdvertiseHost != DefaultAdvertiseHost {
+		cfg.AdvertiseHost != DefaultAdvertiseHost ||
+		cfg.RateLimitPerMinute != DefaultRateLimitPerMinute {
 		t.Fatalf("DefaultConfig = %+v, want all defaults", cfg)
 	}
 	if !strings.HasSuffix(cfg.Root, filepath.Join("bfx", "data")) {
@@ -46,6 +47,11 @@ func TestValidate(t *testing.T) {
 		{
 			name:    "negative max upload bytes",
 			mutate:  func(c *BfxConfig) { c.MaxUploadBytes = -1 },
+			wantErr: true,
+		},
+		{
+			name:    "negative rate limit",
+			mutate:  func(c *BfxConfig) { c.RateLimitPerMinute = -1 },
 			wantErr: true,
 		},
 	}

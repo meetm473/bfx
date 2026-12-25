@@ -11,9 +11,10 @@ import (
 )
 
 const (
-	DefaultServerPort     uint16 = 6173
-	DefaultMaxUploadBytes int64  = 20 * 1024 * 1024
-	DefaultAdvertiseHost  string = "" // empty means auto-detect
+	DefaultServerPort         uint16 = 6173
+	DefaultMaxUploadBytes     int64  = 20 * 1024 * 1024
+	DefaultAdvertiseHost      string = "" // empty means auto-detect
+	DefaultRateLimitPerMinute        = 60
 )
 
 // DefaultRoot returns ~/bfx/data, or bfx/data if there is no home directory.
@@ -27,19 +28,21 @@ func DefaultRoot() string {
 // DefaultConfig returns a BfxConfig with default values.
 func DefaultConfig() *BfxConfig {
 	return &BfxConfig{
-		ServerPort:     DefaultServerPort,
-		Root:           DefaultRoot(),
-		MaxUploadBytes: DefaultMaxUploadBytes,
-		AdvertiseHost:  DefaultAdvertiseHost,
+		ServerPort:         DefaultServerPort,
+		Root:               DefaultRoot(),
+		MaxUploadBytes:     DefaultMaxUploadBytes,
+		AdvertiseHost:      DefaultAdvertiseHost,
+		RateLimitPerMinute: DefaultRateLimitPerMinute,
 	}
 }
 
 type BfxConfig struct {
-	ServerPort     uint16
-	Root           string
-	MaxUploadBytes int64
-	AdvertiseHost  string
-	logger         *zap.Logger
+	ServerPort         uint16
+	Root               string
+	MaxUploadBytes     int64
+	AdvertiseHost      string
+	RateLimitPerMinute int
+	logger             *zap.Logger
 }
 
 func (b *BfxConfig) Validate() error {
@@ -51,6 +54,9 @@ func (b *BfxConfig) Validate() error {
 	}
 	if b.MaxUploadBytes <= 0 {
 		return fmt.Errorf("max upload bytes must be positive")
+	}
+	if b.RateLimitPerMinute < 0 {
+		return fmt.Errorf("rate limit per minute must not be negative")
 	}
 	return nil
 }

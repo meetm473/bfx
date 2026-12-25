@@ -2,6 +2,7 @@ package server
 
 import (
 	"bfx/internal"
+	"bfx/internal/store"
 	"bfx/internal/web"
 	"bytes"
 	"encoding/json"
@@ -39,11 +40,92 @@ func TestInfoHandler(t *testing.T) {
 	if body["advertise_url"] != "http://192.168.1.10:6173/upload" {
 		t.Errorf("advertise_url = %v", body["advertise_url"])
 	}
+	if body["pass_required"] != true {
+		t.Errorf("pass_required = %v, want true", body["pass_required"])
+	}
 	if _, ok := body["destination"]; ok {
 		t.Errorf("destination = %v, want field absent", body["destination"])
 	}
 	if body["max_upload_bytes"] != float64(1024) {
 		t.Errorf("max_upload_bytes = %v", body["max_upload_bytes"])
+	}
+}
+
+func TestAdvertiseHost(t *testing.T) {
+	tests := []struct {
+		name        string
+		configured  string
+		requestHost string
+		want        string
+		fallback    bool // want the auto-detected host
+	}{
+		{
+			name:        "configured wins",
+			configured:  "10.0.0.5",
+			requestHost: "192.168.1.242:6173",
+			want:        "10.0.0.5",
+		},
+		{name: "request IP with port", requestHost: "192.168.1.242:6173", want: "192.168.1.242"},
+		{name: "request IP without port", requestHost: "192.168.1.242", want: "192.168.1.242"},
+		{name: "request hostname", requestHost: "My-Mac.local:6173", want: "my-mac.local"},
+		{name: "localhost falls back", requestHost: "localhost:6173", fallback: true},
+		{name: "loopback IP falls back", requestHost: "127.0.0.1:6173", fallback: true},
+		{name: "loopback IPv6 falls back", requestHost: "[::1]:6173", fallback: true},
+		{name: "empty falls back", requestHost: "", fallback: true},
+		{name: "garbage falls back", requestHost: "bad host:6173", fallback: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := internal.DefaultConfig()
+			cfg.AdvertiseHost = tt.configured
+			req := httptest.NewRequest(http.MethodGet, "/api/info", nil)
+			req.Host = tt.requestHost
+
+			got, err := advertiseHost(cfg, req)
+			if tt.fallback {
+				want, wantErr := store.PickHost()
+				if (err == nil) != (wantErr == nil) {
+					t.Fatalf("advertiseHost error = %v, want PickHost error %v", err, wantErr)
+				}
+				if err == nil && got != want {
+					t.Errorf("advertiseHost = %q, want auto-detected %q", got, want)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("advertiseHost: %v", err)
+			}
+			if got != tt.want {
+				t.Errorf("advertiseHost = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestInfoHandlerUsesRequestHost(t *testing.T) {
+	cfg := internal.DefaultConfig()
+	cfg.Root = t.TempDir()
+	cfg.AdvertiseHost = ""
+	h := routeRequests(cfg, newStore(cfg))
+
+	req := httptest.NewRequest(http.MethodGet, "/api/info", nil)
+	req.Host = "192.168.1.242:6173"
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d (body: %s)", rec.Code, http.StatusOK, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode body: %v", err)
+	}
+	if body["advertise_url"] != "http://192.168.1.242:6173/upload" {
+		t.Errorf(
+			"advertise_url = %v, want http://192.168.1.242:6173/upload",
+			body["advertise_url"],
+		)
 	}
 }
 
@@ -63,7 +145,47 @@ func TestQRHandler(t *testing.T) {
 	}
 }
 
-func uploadRequest(t *testing.T, filename, content string) *http.Request {
+func TestQRContent(t *testing.T) {
+	cfg := internal.DefaultConfig()
+	if got := qrContent(
+		cfg,
+		"192.168.1.10",
+		"012345",
+	); got != "http://192.168.1.10:6173/upload?pass=012345" {
+		t.Errorf("with pass = %q", got)
+	}
+	if got := qrContent(cfg, "192.168.1.10", ""); got != "http://192.168.1.10:6173/upload" {
+		t.Errorf("without pass = %q", got)
+	}
+	if got := qrContent(cfg, "192.168.1.10", "12x"); got != "http://192.168.1.10:6173/upload" {
+		t.Errorf("invalid pass = %q, want pass omitted", got)
+	}
+}
+
+func hostSession(t *testing.T, h http.Handler) string {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, "/api/passcode", nil)
+	req.RemoteAddr = "127.0.0.1:5555"
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf(
+			"generate status = %d, want %d (body: %s)",
+			rec.Code,
+			http.StatusOK,
+			rec.Body.String(),
+		)
+	}
+	var body struct {
+		SessionToken string `json:"session_token"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode generate body: %v", err)
+	}
+	return body.SessionToken
+}
+
+func uploadRequest(t *testing.T, filename, content, token string) *http.Request {
 	t.Helper()
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
@@ -79,14 +201,18 @@ func uploadRequest(t *testing.T, filename, content string) *http.Request {
 	}
 	req := httptest.NewRequest(http.MethodPost, "/api/upload", &buf)
 	req.Header.Set("Content-Type", w.FormDataContentType())
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
 	return req
 }
 
 func TestUploadHandler(t *testing.T) {
 	h := testHandler(t)
+	token := hostSession(t, h)
 
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, uploadRequest(t, "photo.jpg", "data"))
+	h.ServeHTTP(rec, uploadRequest(t, "photo.jpg", "data", token))
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status = %d, want %d (body: %s)", rec.Code, http.StatusCreated, rec.Body.String())
 	}
@@ -102,7 +228,7 @@ func TestUploadHandler(t *testing.T) {
 	}
 
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, uploadRequest(t, "big.bin", strings.Repeat("x", 1025)))
+	h.ServeHTTP(rec, uploadRequest(t, "big.bin", strings.Repeat("x", 1025), token))
 	if rec.Code != http.StatusRequestEntityTooLarge {
 		t.Errorf("oversize status = %d, want %d", rec.Code, http.StatusRequestEntityTooLarge)
 	}
@@ -164,6 +290,13 @@ func TestFallbackHandler(t *testing.T) {
 			wantBody: "<title>BFX</title>",
 		},
 		{name: "asset served", method: http.MethodGet, path: assetPath, wantCode: http.StatusOK},
+		{
+			name:     "unknown extensionless path serves index",
+			method:   http.MethodGet,
+			path:     "/nope",
+			wantCode: http.StatusOK,
+			wantBody: "<title>BFX</title>",
+		},
 		{
 			name:     "missing file",
 			method:   http.MethodGet,
